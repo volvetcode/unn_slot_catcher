@@ -1,6 +1,4 @@
-import logging
-import os
-
+from chromedriver_py import binary_path
 from selenium import webdriver
 
 from catcher.config import Settings
@@ -18,7 +16,9 @@ def configure_options(settings: Settings) -> webdriver.ChromeOptions:
 
     # add user-agent and language to not get caught by bot catchers
     options.add_argument(
-        "user-agent='Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.3 Safari/605.1.15'"
+        "user-agent='Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+        'AppleWebKit/605.1.15 (KHTML, like Gecko) '
+        "Version/18.3 Safari/605.1.15'"
     )
     options.add_argument("Accept-Language='en-GB,en;q=0.9'")
 
@@ -35,14 +35,8 @@ def configure_options(settings: Settings) -> webdriver.ChromeOptions:
 
 
 def create_driver(settings: Settings) -> webdriver.Chrome:
-    if not os.path.exists(settings.chromedriver_path):
-        logging.error("Path to chromedriver doesn't exist")
-        raise FileNotFoundError()
-
     options = configure_options(settings=settings)
-    service = webdriver.chrome.service.Service(
-        executable_path=settings.chromedriver_path
-    )
+    service = webdriver.chrome.service.Service(executable_path=binary_path)
     driver = webdriver.Chrome(service=service, options=options)
     driver.implicitly_wait(settings.time_to_wait)
 
