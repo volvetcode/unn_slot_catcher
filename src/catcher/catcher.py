@@ -1,9 +1,11 @@
+"""Bot core."""
+
 import logging
 from datetime import datetime, timedelta
 from functools import wraps
 from time import sleep
 from types import TracebackType
-from typing import Any
+from typing import Any, Self
 from zoneinfo import ZoneInfo
 
 from selenium.common.exceptions import NoSuchElementException, TimeoutException
@@ -16,34 +18,47 @@ from catcher.config import Settings, get_settings
 from catcher.logging_config import configure_logging
 from catcher.notifier import Notifier, TelegramNotifier
 
-MOSCOW_TZ = ZoneInfo('Europe/Moscow')
+MOSCOW_TZ = ZoneInfo("Europe/Moscow")
+
+
+class RetryExhaustedError(RuntimeError):
+    """Raised when retries for a function are exhausted, i.e. tried to login too many
+    times."""
+
+
+logger = logging.getLogger(__name__)
 
 
 class Catcher:
+    """Core class for the bot.
+
+    Monitors and Notifies.
+    """
+
     def __init__(
         self,
         settings: Settings | None = None,
         notifier: Notifier | None = None,
     ):
         configure_logging()
-        logging.info('Logging configured')
+        logger.info("Logging configured")
 
         try:
-            logging.info('Loading settings')
+            logger.info("Loading settings")
             self.settings = settings or get_settings()
         except Exception as e:
-            logging.error('Failed to log setting')
+            logger.exception("Failed to log setting")
             raise RuntimeError("Couldn't load settings. Check your .env file") from e
 
-        logging.info('setting up...')
+        logger.info("setting up...")
         self.driver = create_driver(self.settings)
         self.notifier = notifier or TelegramNotifier(
             token=self.settings.telegram_token,
             chat_id=self.settings.chat_id,
         )
-        logging.info('finished setting up')
+        logger.info("finished setting up")
 
-    def __enter__(self) -> 'Catcher':
+    def __enter__(self) -> Self:
         return self
 
     def __exit__(
@@ -52,24 +67,26 @@ class Catcher:
         exc: BaseException | None,
         traceback: TracebackType | None,
     ) -> None:
-        logging.info('quitting')
+        logger.info("quitting")
         self.driver.quit()
 
     @staticmethod
     def retry(func: Any) -> Any:
+        """Retry anything."""
+
         @wraps(func)
         def wrapper(self: Any, *args: Any, **kwargs: Any) -> Any:
-            name = func.__name__.strip('_').title()
+            name = func.__name__.strip("_").title()
             for attempt in range(1, self.settings.retries + 1):
                 try:
                     result = func(self, *args, **kwargs)
-                    logging.info(f'{name} succeeded on attempt №{attempt}')
+                    logger.info("%s succeeded on attempt №%d", name, attempt)
                     return result
-                except (NoSuchElementException, TimeoutException):
-                    logging.warning(f'{name} failed. Attempt №{attempt}')
+                except NoSuchElementException, TimeoutException:
+                    logger.warning("%s failed. Attempt №%d", name, attempt)
                     sleep(self.settings.retry_delay)
 
-            raise Exception(f'{func.__name__} failed after all retries')
+            raise RetryExhaustedError(f"{func.__name__} failed after all retries")
 
         return wrapper
 
@@ -81,13 +98,13 @@ class Catcher:
 
         sleep(self.settings.action_delay)
         login_input = wait.until(
-            EC.visibility_of_element_located((By.ID, 'mat-input-0'))
+            EC.visibility_of_element_located((By.ID, "mat-input-0"))
         )
         login_input.send_keys(self.settings.login)
 
         sleep(self.settings.action_delay)
         password_input = wait.until(
-            EC.visibility_of_element_located((By.ID, 'mat-input-1'))
+            EC.visibility_of_element_located((By.ID, "mat-input-1"))
         )
         password_input.send_keys(self.settings.password)
 
@@ -108,32 +125,29 @@ class Catcher:
 
     def _refresh(self) -> None:
         self.driver.refresh()
-        logging.info('Refreshed the schedule')
+        logger.info("Refreshed the schedule")
 
     @retry
     def _next_page(self) -> None:
-        """Go to next page in calendar"""
+        """Go to next page in calendar."""
         wait = WebDriverWait(self.driver, self.settings.time_to_wait)
         next_week_button = wait.until(
-            EC.element_to_be_clickable((By.CLASS_NAME, 'week-next'))
+            EC.element_to_be_clickable((By.CLASS_NAME, "week-next"))
         )
-        logging.info('Opened the next week page')
+        logger.info("Opened the next week page")
         next_week_button.click()
 
     def _open_schedule_page(self) -> None:
         try:
             self._refresh()
             self._next_page()
-        except Exception:
-            logging.error("Couldn't go to the next page")
-            try:
-                self._login()
-            except Exception:
-                logging.error("Couldn't login")
+        except RetryExhaustedError:
+            logger.exception("Couldn't go to the next page")
+            self._login()
 
-    def _search_for_a_slot(self, psychologist: str) -> bool:
-        """Searches for a slot from a particular psychologist"""
-        logging.info(f'searching for {psychologist}')
+    def _is_slot_availiable(self, psychologist: str) -> bool:
+        """Searches for a slot from a particular psychologist."""
+        logger.info("searching for %s", psychologist)
         result = False
         try:
             wait = WebDriverWait(self.driver, self.settings.time_to_wait)
@@ -142,32 +156,27 @@ class Catcher:
                     (By.XPATH, f"//div[normalize-space(text())='{psychologist}']")
                 )
             )
-            # TODO: teach the bot to book slots
+
             psychologist_slot.click()
-            logging.info(f'found {psychologist}')
+            logger.info("found %s", psychologist)
             result = True
         except TimeoutException:
             # No available slot is the expected/default state.
             pass
-        except Exception as e:
-            logging.error(
-                f'Unexpected error searching for {psychologist}: {e}', exc_info=True
-            )
         return result
 
     def _send_report(self, psychologist: str, found_slot: bool) -> None:
         if found_slot:
-            found_at = datetime.now(MOSCOW_TZ).strftime('%H:%M:%S')
-            message = f'{psychologist} открыла слот в {found_at}. Бегом записываться!'
+            found_at = datetime.now(MOSCOW_TZ).strftime("%H:%M:%S")
+            message = f"{psychologist} открыла слот в {found_at}. Бегом записываться!"
         else:
-            message = f'{psychologist} не открыла слот'
-            logging.warning("couldn't find a psychologist")
+            message = f"{psychologist} не открыла слот"
+            logger.warning("couldn't find a psychologist")
 
         self.notifier.send(message)
 
     def monitor(self) -> None:
         """Main monitoring loop."""
-
         psychologist = self.settings.psychologists[0]
         time_start = datetime.now(MOSCOW_TZ)
         target_time = time_start + timedelta(hours=self.settings.duration_hours)
@@ -176,7 +185,7 @@ class Catcher:
         found_slot = False
         while datetime.now(MOSCOW_TZ) < target_time:
             self._open_schedule_page()
-            found_slot = self._search_for_a_slot(psychologist)
+            found_slot = self._is_slot_availiable(psychologist)
 
             if found_slot:
                 break
@@ -185,7 +194,9 @@ class Catcher:
 
         total_time = datetime.now(MOSCOW_TZ) - time_start
         total_minutes = total_time.total_seconds() / 60
-        logging.info(
-            f'Statistics: runtime={total_minutes:.1f}mins, '
-            f'slot_found={found_slot} for {psychologist}'
+        logger.info(
+            "Statistics: runtime=%.1fmins, slot_found=%s for %s",
+            total_minutes,
+            found_slot,
+            psychologist,
         )

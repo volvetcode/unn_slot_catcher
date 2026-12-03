@@ -10,7 +10,7 @@ https://psys.unn.ru/login
 ## Что нужно
 
 - Python 3.12+ и uv
-- Google Chrome и chromedriver
+- Google Chrome. Selenium Manager автоматически скачивает и сохраняет в кэше подходящий ChromeDriver.
 - Токен Telegram бота и ID чата с вами
 
 ## Установка
@@ -28,28 +28,13 @@ cd unn_slot_catcher
 curl -LsSf https://astral.sh/uv/install.sh | sh
 ```
 
-3. Скачайте ChromeDriver под вашу версию Chrome:
-https://googlechromelabs.github.io/chrome-for-testing/
-
-4. Положите бинарник ChromeDriver в папку `drivers/`:
-
-```bash
-mkdir -p drivers logs
-```
-
-Ожидаемый путь по умолчанию:
-
-```text
-drivers/chromedriver
-```
-
-5. Создайте `.env` на основе `dotenv_example.txt`:
+3. Создайте `.env` на основе `dotenv_example.txt`:
 
 ```bash
 cp dotenv_example.txt .env
 ```
 
-6. Заполните обязательные значения в `.env`:
+4. Заполните обязательные значения в `.env`:
 
 ```env
 LOGIN=your_unn_login
@@ -62,7 +47,6 @@ CHAT_ID=your_telegram_chat_id
 Остальные настройки уже есть в `dotenv_example.txt`. Самые важные:
 
 - `IS_PROD=TRUE` запускает Chrome в headless-режиме.
-- `CHROMEDRIVER_PATH=drivers/chromedriver` задает путь до ChromeDriver.
 - `DURATION_HOURS=8` задает время работы бота.
 - `PSYCHOLOGISTS=[...]` задает список психологов. Сейчас бот проверяет первого психолога из списка.
 

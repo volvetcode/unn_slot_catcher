@@ -1,29 +1,29 @@
 """Notification module for sending messages via different channels."""
 
 from abc import ABC, abstractmethod
-from typing import Optional
 
 import requests
 from requests import Session
 
 
+# pylint: disable-next=too-few-public-methods
 class Notifier(ABC):
-    """Protocol for Notifiers that can send messages"""
+    """Protocol for Notifiers that can send messages."""
 
     @abstractmethod
     def send(self, text: str) -> None:
-        """Send a text message through the notifier"""
-        pass
+        """Send a text message through the notifier."""
 
 
+# pylint: disable-next=too-few-public-methods
 class TelegramNotifier(Notifier):
     """Send notifications via Telegram bot."""
 
     def __init__(
         self,
-        token: Optional[str] = None,
-        chat_id: Optional[str] = None,
-        session: Optional[Session] = None,
+        token: str | None = None,
+        chat_id: str | None = None,
+        session: Session | None = None,
         timeout: float = 10.0,
     ):
         self.token = token
@@ -32,17 +32,16 @@ class TelegramNotifier(Notifier):
         self.timeout = timeout
 
         if not self.token:
-            raise ValueError('TELEGRAM_TOKEN is required')
+            raise ValueError("TELEGRAM_TOKEN is required")
 
         if not self.chat_id:
-            raise ValueError('CHAT_ID is required')
+            raise ValueError("CHAT_ID is required")
 
     def send(self, text: str) -> None:
-        """Send a message via telegram bot"""
+        """Send a message via telegram bot."""
+        url = f"https://api.telegram.org/bot{self.token}/sendMessage"
 
-        url = f'https://api.telegram.org/bot{self.token}/sendMessage'
-
-        params = {'chat_id': self.chat_id, 'text': text}
+        params = {"chat_id": self.chat_id, "text": text}
 
         response = self.session.post(
             url,

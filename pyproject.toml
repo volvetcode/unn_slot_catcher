@@ -7,7 +7,6 @@ requires-python = ">=3.14"
 authors = [{ name = "Savely Antonov", email = "savelytest@yandex.ru" }]
 license = { file = "LICENSE" }
 dependencies = [
-    "chromedriver-py>=156.0.8078.73",
     "pydantic-settings>=2.14.1",
     "pytest>=9.0.3",
     "requests>=2.34.2",
